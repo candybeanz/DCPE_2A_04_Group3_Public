@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block title %}
+Admin Dashboard - Smart Vending Machine
+{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h1 class="mb-4">Admin Dashboard</h1>
+
+    <!-- Camera Notification -->
+    <div class="notification alert alert-warning" id="camera-notification">
+        <strong>New Camera Alert:</strong> A new image has been captured by the vending machine camera.
+    </div>
+
+    <!-- Camera Image -->
+    <div class="mb-4">
+        <img src="{{ camera_image_url }}" alt="Camera Capture" class="img-fluid rounded border" id="camera-image">
+    </div>
+
+    <!-- Stock Availability -->
+    <div class="card shadow p-3">
+        <h2>Stock Availability</h2>
+        <table class="table table-striped" id="stock-table">
+            <thead>
+                <tr>
+                    <th>Product</th>
+                    <th>Quantity</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for product, qty in stock.items() %}
+                <tr>
+                    <td>{{ product }}</td>
+                    <td>{{ qty }}</td>
+                    <td class="{% if qty == 0 %}text-danger font-weight-bold{% elif qty <= 5 %}text-warning font-weight-bold{% else %}text-success font-weight-bold{% endif %}">
+                        {% if qty == 0 %}
+                            Out of Stock
+                        {% elif qty <= 5 %}
+                            Low
+                        {% else %}
+                            OK
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // Auto-hide notification after 5 seconds
+    setTimeout(() => {
+        document.getElementById('camera-notification').style.display = 'none';
+    }, 5000);
+</script>
+{% endblock %}

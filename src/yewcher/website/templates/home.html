@@ -1,0 +1,40 @@
+{% extends "base.html" %} {% block title %}Home{% endblock %}
+
+{% block content %} 
+<h1>Choose your drink</h1>
+
+<div class="container">
+    <!-- Drink 1 -->
+    <img src="drinks/coke.jpg" alt="Coke" />
+    <div class="drink-info">
+        <h3>Coke</h3>
+        <p class="price">$1.20</p>
+        <label for="qty-coke">Select Quantity:</label>
+        <input type="number" id="qty-coke" name="qty-coke" min="1" max="10" value="1" style="width: 60px;">
+    </div>
+    <!-- Drink 2 -->
+    <img src="drinks/green tea.webp" alt="Green Tea" />
+    <div class="drink-info">
+        <h3>Coke</h3>
+        <p class="price">$1.50</p>
+        <label for="qty-greentea">Select Quantity:</label>
+        <input type="number" id="qty-coke" name="qty-coke" min="1" max="10" value="1" style="width: 60px;">
+    </div>
+    <!-- Drink 3 -->
+    <img src="drinks/sprite.webp" alt="Sprite" />
+    <div class="drink-info">
+        <h3>Coke</h3>
+        <p class="price">$1.20</p>
+        <label for="qty-sprite">Select Quantity:</label>
+        <input type="number" id="qty-coke" name="qty-coke" min="1" max="10" value="1" style="width: 60px;">
+    </div>
+    <!-- Drink 4 -->
+     <img src="drinks/water.webp" alt="Water" />
+     <div class="drink-info">
+        <h3>Coke</h3>
+        <p class="price">$1.00</p>
+        <label for="qty-water">Select Quantity:</label>
+        <input type="number" id="qty-coke" name="qty-coke" min="1" max="10" value="1" style="width: 60px;">
+    </div>
+</div>
+{% endblock %}
