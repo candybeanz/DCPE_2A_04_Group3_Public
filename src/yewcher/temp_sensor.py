@@ -1,86 +1,107 @@
-# Simulated hardware states and data
-valid_code = "1234"
-intrusion_detected = False
-temperature = 7.0  # Celsius
-humidity = 55      # Percentage
-temperature_threshold = 10.0
-humidity_threshold = 60
+import time
+import RPi.GPIO as GPIO
+from hal import hal_temp_humidity_sensor as temp_sensor
+from hal import hal_buzzer as buzzer
+from hal import hal_usonic as ultrasonic
 
-# Requirement REQ-17
+
+VALID_CODE = "1234"
+TEMP_THRESHOLD = 30.0  # Degrees Celsius
+
+# Initialize DHT11 Sensor
+temp_sensor.init()
+
 def login_to_webpage():
-    print("Technician logging into Vending Machine Web Interface...\n")
-    return True
+    print("Technician logged in.")
 
-# REQ-18
-def monitor_temperature_sensor():
-    print(f"Temperature Sensor Reading: {temperature}°C")
+def monitor_temperature():
+    temperature = temp_sensor.read_temp()
+    if temperature != -100:
+        print(f"Temp: {temperature:.1f}°C")
+        if temperature > TEMP_THRESHOLD:
+            notify_technician()
+    else:
+        print("Failed to read from DHT sensor.")
     return temperature
 
-# REQ-19
-def control_stock_count():
-    stock_count = 20
-    print(f"Stock Count: {stock_count} items")
-    return stock_count
+def notify_technician():
+    print("ALERT: Temperature out of range! Technician notified.")
 
-# REQ-20, 21, 22
-def detect_intrusion(ultrasonic_triggered, special_code_entered):
-    if ultrasonic_triggered and not special_code_entered:
-        global intrusion_detected
-        intrusion_detected = True
-        trigger_buzzer()
-        capture_and_send_image()
-    elif ultrasonic_triggered and special_code_entered:
-        print("Valid user code detected. No alarm triggered (REQ-23).\n")
+def monitor_stock():
+    stock = 20  # Simulated value
+    print(f"Stock Count: {stock}")
+    return stock
 
-# REQ-21
+def display_info(temp, stock):
+    print("\n--- DISPLAY ---")
+    print(f"Line 1: Temperature = {temp:.1f}°C")
+    print(f"Line 2: Stock Count = {stock}")
+    print("---------------\n")
+
+def read_distance():
+    GPIO.output(buzzer, True)
+    time.sleep(0.00001)
+    GPIO.output(buzzer, False)
+
+    start = time.time()
+    stop = time.time()
+
+    while GPIO.input(ultrasonic) == 0:
+        start = time.time()
+    while GPIO.input(ultrasonic) == 1:
+        stop = time.time()
+
+    elapsed = stop - start
+    distance = (elapsed * 34300) / 2  # Convert to cm
+    return distance
+
 def trigger_buzzer():
-    print("Intrusion detected! Buzzer (GPIO18) ACTIVATED!\n")
+    GPIO.output(buzzer, True)
+    time.sleep(2)
+    GPIO.output(buzzer, False)
 
-# REQ-22
-def capture_and_send_image():
-    print("Capturing image using vending machine's camera...")
-    print("Sending image to technician for review...\n")
+def detect_intrusion(special_code_entered):
+    distance = read_distance()
+    print(f"Ultrasonic distance: {distance:.1f} cm")
+    if distance < 10:  # Door opened
+        if not special_code_entered:
+            print("Intrusion detected! Sounding buzzer and alerting technician.")
+            trigger_buzzer()
+            capture_image()
+        else:
+            print("Valid code detected. No alarm triggered (Servicing mode).")
 
-# REQ-23
+def capture_image():
+    print("Capturing image from camera... [Simulated]")
+    print("Sending image to technician... [Simulated]")
+
 def validate_code(code):
-    return code == valid_code
+    return code == VALID_CODE
 
 def interrupt_handler():
-    print("\n[Interrupt Detected]")
-    code = input("Enter special code: ")
+    print("[INTERRUPT] Technician override initiated.")
+    code = input("Enter technician code: ")
     is_valid = validate_code(code)
-    detect_intrusion(ultrasonic_triggered=True, special_code_entered=is_valid)
-
-    # REQ-24 & REQ-25
-def monitor_environment():
-    print(f"Humidity Sensor Reading: {humidity}%")
-    if temperature > temperature_threshold or humidity > humidity_threshold:
-        notify_technician()
-    return humidity
-
-def notify_technician():
-    print("ALERT: Temperature or humidity exceeds safe threshold!\n")
-
-def display_info(temperature, stock_count):
-    print("\n--- Vending Machine Display ---")
-    print(f"Line 1: Temperature = {temperature}°C")
-    print(f"Line 2: Stock Count = {stock_count} items")
-    print("--------------------------------\n")
+    detect_intrusion(is_valid)
 
 def main():
-    print("=== VENDING MACHINE SYSTEM START ===\n")
-
-    if login_to_webpage():
-        temp = monitor_temperature_sensor()
-        stock = control_stock_count()
-        hum = monitor_environment()
+    try:
+        print("=== VENDING MACHINE SYSTEM START ===\n")
+        login_to_webpage()
+        temp = monitor_temperature()
+        stock = monitor_stock()
         display_info(temp, stock)
 
-        interrupt = input("Interrupt (yes/no)? ").strip().lower()
+        interrupt = input("Interrupt? (yes/no): ").strip().lower()
         if interrupt == "yes":
             interrupt_handler()
 
-    print("\n=== SYSTEM END ===")
+        print("\n=== SYSTEM END ===")
+
+    except KeyboardInterrupt:
+        print("Program interrupted by user.")
+    finally:
+        GPIO.cleanup()
 
 if __name__ == "__main__":
     main()
