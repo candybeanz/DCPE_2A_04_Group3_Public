@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payment</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background-color: #f4f4f4;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 36px;
+            color: #333;
+        }
+
+        .drink-info {
+            margin: 20px 0;
+            padding: 20px;
+            background-color: #fff;
+            border: 1px solid #ddd;
+            width: 60%;
+            margin: 0 auto;
+        }
+
+        img {
+            width: 100px;
+            height: 150px;
+        }
+
+        .amount {
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 10px;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        .back-button {
+            background-color: #f44336;
+            margin-top: 10px;
+        }
+
+        .back-button:hover {
+            background-color: #e53935;
+        }
+    </style>
+</head>
+<body>
+    <h1>{{ drink['name'] }}</h1>
+    
+    <div class="drink-info">
+        <img src="{{ url_for('static', filename='images/' + drink['image_url']) }}" alt="{{ drink['name'] }}">
+   
+        <p class="amount">Amount Payable: ${{ drink['price'] }}</p>
+    </div>
+    
+    <form action="{{ url_for('pay_for_drink', drink_id=drink['drink_id']) }}" method="post">
+        <button type="submit">Pay</button>
+    </form>
+    
+    <!-- Button to go back to the customer dashboard -->
+    <a href="{{ url_for('customer_dashboard') }}">
+        <button class="back-button">Withdraw</button>
+    </a>
+</body>
+</html>

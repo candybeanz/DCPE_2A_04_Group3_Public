@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Confirmation</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background-color: #f4f4f4;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 36px;
+            color: #333;
+        }
+
+        h2 {
+            font-size: 28px;
+            margin-bottom: 20px;
+        }
+
+        .qr-code {
+            margin: 20px 0;
+            padding: 20px;
+            background-color: #fff;
+            border: 1px solid #ddd;
+            width: 200px;
+            height: 200px;
+            margin: 0 auto;
+        }
+
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        a {
+            text-decoration: none;
+            color: #000;
+        }
+    </style>
+</head>
+<body>
+    <h1>Payment Successful!</h1>
+    <p>Thank you for your purchase! Here is your QR code for drink collection</p>
+
+    <!-- Display QR code (can be generated dynamically) -->
+    <div class="qr-code">
+        <img src="{{ url_for('static', filename='qrcode.jpg') }}" alt="QR Code for Drink Collection" width="200" height="200">
+    </div>
+
+    <a href="{{ url_for('customer_dashboard') }}">
+        <button>Return to Drinks</button>
+    </a>
+</body>
+</html>
