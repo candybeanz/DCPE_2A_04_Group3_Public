@@ -2,15 +2,13 @@ import time
 import cv2 
 from pyzbar.pyzbar import decode  
 from picamera2 import Picamera2  
-
-import hal_dc_motor  
-import hal_lcd  
-import hal_rfid  # HAL module to control the RFID reader (REQ-06 placeholder)
-import hal_payments  # Placeholder for payment module (REQ-13)
+from hal import hal_dc_motor  
+from hal import hal_lcd  
+import payment  # Placeholder for payment (REQ-13)
 
 # Placeholder for generating QR code
 def generate_qr_code(order_details):
-    # TODO: Implement QR code generation with relevant order details
+    # Implement QR code generation 
     pass
 
 picam2 = Picamera2()
@@ -42,7 +40,7 @@ try:
                 hal_lcd.set_line(0, "Payment Done")
                 hal_lcd.set_line(1, "Dispensing Drink...")
                 
-                hal_dc_motor.dispense()  # Activate motor to dispense drink
+                hal_dc_motor.dispense()  
                 time.sleep(2.0) 
                 
                 hal_lcd.clear()
