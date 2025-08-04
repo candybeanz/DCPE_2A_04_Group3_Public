@@ -1,18 +1,20 @@
 import time
-import cv2 
 from pyzbar.pyzbar import decode  
 from picamera2 import Picamera2  
 from hal import hal_dc_motor  
-from hal import hal_lcd  
+from hal import hal_lcd as LCD
 
 picam2 = Picamera2()
 camera_config = picam2.create_preview_configuration(main={"format": "RGB888", "size": (640, 480)})
 picam2.configure(camera_config)
 picam2.start()  
 
-hal_lcd.clear()
-hal_lcd.set_line(0, "Waiting for")  
-hal_lcd.set_line(1, "QR Code...")  
+lcd = LCD.lcd()
+hal_dc_motor.init()
+
+lcd.lcd_clear()
+lcd.lcd_display_string("Waiting for", 1)  
+lcd.lcd_display_string("QR Code...", 2)  
 
 last_code = None  
 
@@ -25,9 +27,9 @@ try:
             qr = codes[0]
 
             if qr.type != "QRCODE":
-                hal_lcd.clear()
-                hal_lcd.set_line(0, "Not a QR Code")
-                hal_lcd.set_line(1, "Try Again")
+                lcd.lcd_clear()
+                lcd.lcd_display_string("Not a QR Code", 1)
+                lcd.lcd_display_string("Try Again", 2)
                 time.sleep(2.0)
                 continue
 
@@ -36,16 +38,16 @@ try:
             if code_data == last_code:
                 continue  
 
-            hal_lcd.clear()
-            hal_lcd.set_line(0, "Payment Done")
-            hal_lcd.set_line(1, "Dispensing Drink...")
+            lcd.lcd_clear()
+            lcd.lcd_display_string("Payment Done", 1)
+            lcd.lcd_display_string("Dispensing Drink...", 2)
 
-            hal_dc_motor.dispense()  
+            hal_dc_motor.set_motor_speed(100)
             time.sleep(2.0)
 
-            hal_lcd.clear()
-            hal_lcd.set_line(0, "Drink Ready")
-            hal_lcd.set_line(1, "Thank You!")
+            lcd.lcd_clear()
+            lcd.lcd_display_string("Drink Ready", 1)
+            lcd.lcd_display_string("Thank You!", 2)
 
             last_code = code_data 
             time.sleep(2.0)
