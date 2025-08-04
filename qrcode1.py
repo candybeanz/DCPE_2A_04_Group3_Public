@@ -4,12 +4,6 @@ from pyzbar.pyzbar import decode
 from picamera2 import Picamera2  
 from hal import hal_dc_motor  
 from hal import hal_lcd  
-import payment  # Placeholder for payment (REQ-13)
-
-# Placeholder for generating QR code
-def generate_qr_code(order_details):
-    # Implement QR code generation 
-    pass
 
 picam2 = Picamera2()
 camera_config = picam2.create_preview_configuration(main={"format": "RGB888", "size": (640, 480)})
@@ -29,32 +23,32 @@ try:
         
         if codes:
             qr = codes[0]
+
+            if qr.type != "QRCODE":
+                hal_lcd.clear()
+                hal_lcd.set_line(0, "Not a QR Code")
+                hal_lcd.set_line(1, "Try Again")
+                time.sleep(2.0)
+                continue
+
             code_data = qr.data.decode('utf-8')  
 
             if code_data == last_code:
                 continue  
 
-            if code_data in ["a1b2c3d4", "x9y8z7w6"]:  
-                # Payment success handling (REQ-08)
-                hal_lcd.clear()
-                hal_lcd.set_line(0, "Payment Done")
-                hal_lcd.set_line(1, "Dispensing Drink...")
-                
-                hal_dc_motor.dispense()  
-                time.sleep(2.0) 
-                
-                hal_lcd.clear()
-                hal_lcd.set_line(0, "Drink Ready")
-                hal_lcd.set_line(1, "Thank You!")
+            hal_lcd.clear()
+            hal_lcd.set_line(0, "Payment Done")
+            hal_lcd.set_line(1, "Dispensing Drink...")
 
-            else:
-                # Payment failed handling (REQ-09)
-                hal_lcd.clear()
-                hal_lcd.set_line(0, "Invalid QR code")
-                hal_lcd.set_line(1, "Please Try Again")
+            hal_dc_motor.dispense()  
+            time.sleep(2.0)
+
+            hal_lcd.clear()
+            hal_lcd.set_line(0, "Drink Ready")
+            hal_lcd.set_line(1, "Thank You!")
 
             last_code = code_data 
-            time.sleep(2.0) 
+            time.sleep(2.0)
 
         else:
             last_code = None  
