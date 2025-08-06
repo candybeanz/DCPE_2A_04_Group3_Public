@@ -1,3 +1,6 @@
 [submodule "src/hal"]
 	path = src/hal
 	url = https://github.com/ET0735-DevOps-AIoT/hal.git
+[submodule "DCPE_2A_04_Group3"]
+	path = DCPE_2A_04_Group3
+	url = https://github.com/ET0735-DevOps-AIoT-AY2510/DCPE_2A_04_Group3.git
