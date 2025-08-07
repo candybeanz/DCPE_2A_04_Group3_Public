@@ -69,7 +69,7 @@ def main():
             lcd.lcd_display_string(f"Drink: {selected_drink}", 1) # Display selected drink and price
             lcd.lcd_display_string(f"Price: ${selected_price:.2f}", 2)
             time.sleep(3)
-
+            
     
 
 
