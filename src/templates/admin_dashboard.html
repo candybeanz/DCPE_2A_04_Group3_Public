@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background-color: #f4f4f4;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 36px;
+            color: #333;
+        }
+
+        h2 {
+            font-size: 28px;
+            margin-bottom: 20px;
+        }
+
+        table {
+            margin: 0 auto;
+            width: 80%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 15px;
+            border: 1px solid #ddd;
+            text-align: center;
+        }
+
+        th {
+            background-color: #f2f2f2;
+            font-size: 18px;
+        }
+
+        td {
+            font-size: 16px;
+        }
+
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        .out-of-stock {
+            color: red;
+            font-weight: bold;
+        }
+
+        .image-container img {
+            width: 200px;
+            margin: 10px;
+        }
+
+        a {
+            text-decoration: none;
+            color: #000;
+        }
+    </style>
+</head>
+<body>
+    <h1>Admin Dashboard</h1>
+    <h2>Manage Drinks</h2>
+
+    <table>
+        <tr>
+            <th>Drink</th>
+            <th>Price</th>
+            <th>Quantity</th>
+            <th>Update Quantity</th>
+        </tr>
+        {% for drink in drinks %}
+        <tr>
+            <td>{{ drink.name }}</td>
+            <td>${{ drink.price }}</td>
+            <td>{{ drink.quantity }}</td>
+            <td>
+                <form method="POST">
+                    <input type="hidden" name="drink_id" value="{{ drink.drink_id }}">
+                    <input type="number" name="qty" value="{{ drink.quantity }}" min="0">
+                    <button type="submit">Update</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <h2>Temperature: {{ temp }}°C</h2>
+
+    <h2>Intrusion Alert</h2>
+    <div class="image-container">
+        {% for img in images %}
+            <img src="{{ url_for('static', filename='images) }}" alt="Intrusion Image" width="400">
+        {% endfor %}
+    </div>
+
+    <a href="{{ url_for('logout') }}">
+        <button>Logout</button>
+    </a>
+</body>
+</html>
