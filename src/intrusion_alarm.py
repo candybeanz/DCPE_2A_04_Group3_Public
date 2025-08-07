@@ -1,63 +1,57 @@
-import RPi.GPIO as GPIO
+from hal import hal_usonic as usonic
+from hal import hal_buzzer as buzzer
 import time
-import shutil
+from picamera2 import Picamera2, Preview
 import os
 
-# Pins
-TRIG = 25
-ECHO = 27
-BUZZER = 18
 
-GPIO.setmode(GPIO.BCM)
-GPIO.setup(TRIG, GPIO.OUT)
-GPIO.setup(ECHO, GPIO.IN)
-GPIO.setup(BUZZER, GPIO.OUT)
+usonic.init()
+buzzer.init()
 
-PLACEHOLDER_IMAGE = "/home/pi/sample_intruder.jpg"
-CAPTURED_IMAGE = "/home/pi/intrusion.jpg"
 
-def measure_distance():
-    GPIO.output(TRIG, True)
-    time.sleep(0.00001)
-    GPIO.output(TRIG, False)
+picam2 = Picamera2()
+camera_config = picam2.create_still_configuration(main={"size": (1920,1080)}, lores={"size": (640, 480)}, display="lores")
+picam2.configure(camera_config)
+picam2.start_preview(Preview.QTGL)
+picam2.start()
+time.sleep(2)
 
-    start = time.time()
-    stop = time.time()
+image_directory = "/home/pi/ET0735/Grp3/Kester2/static/images"
+os.makedirs(image_directory, exist_ok=True)
 
-    while GPIO.input(ECHO) == 0:
-        start = time.time()
-    while GPIO.input(ECHO) == 1:
-        stop = time.time()
+def get_last_five_images():
+    images = [f for f in os.listdir(image_directory) if f.endswith('.jpg')]
+    images.sort(key=lambda x: os.path.getmtime(os.path.join(image_directory, x)), reverse=True)
+    return images[:5]
 
-    elapsed = stop - start
-    distance = (elapsed * 34300) / 2
-    return distance
+
+
 
 try:
     print("Monitoring for intrusion...")
     while True:
-        dist = measure_distance()
-        print(f"Distance: {dist:.1f} cm")
+        sensor_val = usonic.get_distance()
+        print(f"Distance: {sensor_val:.1f} cm")
 
-        if dist > 15:  # Paper removed (door opened)
+        if sensor_val > 20:  
             print("Intrusion detected! Alarm!")
-            GPIO.output(BUZZER, True)
+            buzzer.beep(0.5, 0.5, 1)
 
-            # Simulate taking a photo
-            shutil.copy(PLACEHOLDER_IMAGE, CAPTURED_IMAGE)
-            print(f"Alert: Intrusion detected! Image saved as {CAPTURED_IMAGE}")
+            timestamp = time.strftime("%Y%m%d-%H%M%S")
+            image_path = f"{image_directory}/intrusion_{timestamp}.jpg"
+            picam2.capture_file(image_path)
+
             
-            # Show image on screen
-            os.system(f"feh {CAPTURED_IMAGE} &")
+            last_five_images = get_last_five_images()
+            print(f"Alert: Intrusion detected! Image saved as {image_path}")
+            
 
-            time.sleep(0.5)
-            GPIO.output(BUZZER, False)
+            time.sleep(2)
         else:
-            GPIO.output(BUZZER, False)
+            pass
 
-        time.sleep(0.5)
+        time.sleep(2)
 
 except KeyboardInterrupt:
     print("\nExiting and cleaning up...")
-    GPIO.output(BUZZER, False)
-    GPIO.cleanup()
+    
