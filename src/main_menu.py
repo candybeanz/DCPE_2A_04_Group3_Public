@@ -43,6 +43,7 @@ def main():
 
         lcd.lcd_display_string("Drink collection",1)
         lcd.lcd_display_string("Drink selection",2)
+        time.sleep(1)
 
         print("wait for key")
         keyvalue= shared_keypad_queue.get()
@@ -61,11 +62,15 @@ def main():
             lcd.lcd_display_string("Press # to select", 2)
             time.sleep(3)
             lcd.lcd_clear()   
-            selected_drink, selected_price = drinks.drink_menu() # Call the drink_menu to get the selected drink
+            selected_drink, selected_price = drinks.drink_menu() 
+            if selected_drink is None:
+                continue
             lcd.lcd_clear()
             lcd.lcd_display_string(f"Drink: {selected_drink}", 1) # Display selected drink and price
             lcd.lcd_display_string(f"Price: ${selected_price:.2f}", 2)
             time.sleep(3)
+
+    
 
 
 
