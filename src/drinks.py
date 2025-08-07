@@ -36,3 +36,6 @@ def drink_menu():
             lcd.lcd_display_string(f"{selected_drink} {selected_price}", 2)
             time.sleep(2)
             return selected_drink, selected_price
+        elif key == 0:
+            lcd.lcd_clear()
+            return None, None
