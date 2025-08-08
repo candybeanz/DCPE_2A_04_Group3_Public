@@ -149,19 +149,21 @@ def pay_for_drink(drink_id):
     conn = get_db_connection()
     cursor = conn.cursor(dictionary=True)  # Ensure results are dictionaries
     
-    cursor.execute("SELECT quantity FROM Drinks WHERE drink_id = %s", (drink_id,))
+    cursor.execute("""
+    SELECT Drinks.*, DrinkImages.qrcode_url
+    FROM Drinks
+    LEFT JOIN DrinkImages ON Drinks.drink_id = DrinkImages.drink_id
+    WHERE Drinks.drink_id = %s
+""", (drink_id,))
+
     drink = cursor.fetchone()  # Fetch one row (it will be a dictionary now)
     
     if drink and drink['quantity'] > 0:
         # Decrease the quantity by 1
         cursor.execute("UPDATE Drinks SET quantity = quantity - 1 WHERE drink_id = %s", (drink_id,))
         conn.commit()
-
-        # Generate QR code data (you can later implement actual QR code generation logic)
-        qr_code_data = f"drink_{drink_id}_user_{current_user.username}"
-        
         conn.close()
-        return render_template('confirmation.html', qr_code_data=qr_code_data)
+        return render_template('confirmation.html', drink=drink)
     
     conn.close()
     return redirect(url_for('customer_dashboard'))  # Redirect if something goes wrong
