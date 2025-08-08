@@ -23,8 +23,9 @@ def low_power_mode():
     LCD.LCD_BACKLIGHT(0)
 
 def high_power_mode():
-    print("→ Entering High Power Mode")
-    LCD.LCD_BACKLIGHT(1)
+    if low_power_mode() == True:
+        print("→ Entering High Power Mode")
+        LCD.LCD_BACKLIGHT(1)
 
 last_activity_time = time.time()
 
