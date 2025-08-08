@@ -2,9 +2,10 @@ import mysql.connector
 from flask import Flask, render_template, request, redirect, url_for
 from flask_login import LoginManager, login_user, login_required, logout_user, current_user, UserMixin
 import bcrypt
+import os
 
 # Flask app setup
-app = Flask(__name__)
+app = Flask(__name__, static_folder='static')
 app.secret_key = 'your_secret_key'  # Change this!
 
 # Flask-Login setup
@@ -194,16 +195,22 @@ def admin_dashboard():
     
     # Placeholder for getting temp and camera images from RPi
     temp = 25.0  # Example temp
-    images = []  # Fetch images if needed
-    image_directory = '/home/pi/ET0735/Grp3/Kester2/static/images'
+    image_directory = '/home/pi/ET0735/Grp3/Kester2/static/images/' 
     last_five_images = get_last_five_images(image_directory)
 
-    # Add the images to the list for Flask to serve them
     images = [f'images/{img}' for img in last_five_images]
+
+
+    # Add the images to the list for Flask to serve them
+   
 
     return render_template('admin_dashboard.html', drinks=drinks, temp=temp, images=images)
 
 
+def get_last_five_images(image_directory):
+    images = [f for f in os.listdir(image_directory) if f.endswith('.jpg')]
+    images.sort(key=lambda x: os.path.getmtime(os.path.join(image_directory, x)), reverse=True)
+    return images[:5]
 
 # Logout route
 @app.route('/logout')
@@ -213,4 +220,4 @@ def logout():
     return redirect(url_for('login'))
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0/login', port=5000)
+    app.run(host='0.0.0.0', port=5000)
