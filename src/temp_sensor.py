@@ -10,7 +10,7 @@ def login_to_webpage():
     print("Technician logged in.")
 
 def monitor_temperature():
-    temperature, _ = temp_sensor.read_temp()
+    temperature, _ = temp_sensor.read_temp_humidity()
     if temperature != -100:
         print(f"Temp: {temperature:.1f}°C")
         if temperature > TEMP_THRESHOLD:
