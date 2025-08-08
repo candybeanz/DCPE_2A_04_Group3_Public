@@ -57,8 +57,10 @@
 
     <!-- Display QR code (can be generated dynamically) -->
     <div class="qr-code">
-        <img src="{{ url_for('static', filename='qrcode.jpg') }}" alt="QR Code for Drink Collection" width="200" height="200">
-    </div>
+    <img src="{{ url_for('static', filename='images/' + drink['qrcode_url']) }}" alt="QR Code for Drink Collection" width="200" height="200">
+</div>
+
+
 
     <a href="{{ url_for('customer_dashboard') }}">
         <button>Return to Drinks</button>
