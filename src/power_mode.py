@@ -8,6 +8,7 @@ MIN_TEMP = 2.0
 MAX_TEMP = 8.0
 INACTIVITY_TIMEOUT = 600  
 THRESHOLD = 4000
+ldr_value = ldr.read_adc()
 
 def get_temperature():
     temperature = temp_sensor.read_temp()
@@ -17,7 +18,7 @@ def detect_person_with_ldr():
 
     count = 0
     start = time.time()
-    while GPIO.input(ldr) == GPIO.LOW:
+    while GPIO.input(ldr_value) == GPIO.LOW:
         count += 1
         if time.time() - start > 1:
             break

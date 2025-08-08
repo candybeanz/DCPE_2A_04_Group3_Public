@@ -2,9 +2,8 @@ import time
 import RPi.GPIO as GPIO
 from hal import hal_temp_humidity_sensor as temp_sensor
 
-TEMP_THRESHOLD = 20.0  # Degrees Celsius
+TEMP_THRESHOLD = 20.0
 
-# Initialize DHT11 Sensor
 temp_sensor.init()
 
 def login_to_webpage():
@@ -35,7 +34,6 @@ def main():
         login_to_webpage()
         temperature = monitor_temperature()
         display_info(temperature)
-
     except KeyboardInterrupt:
         print("Program interrupted by user.")
     finally:
