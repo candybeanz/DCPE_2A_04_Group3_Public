@@ -1,8 +1,6 @@
-# Security version 1
-
 import time
-import threading
 import os
+import threading
 from flask import Flask, send_from_directory, render_template_string
 from picamera2 import Picamera2
 from hal import hal_keypad as kpad
@@ -12,197 +10,235 @@ from hal import hal_usonic as usonic
 
 # ---------- CONFIG ----------
 CAPTURE_DIR = "/home/pi/captured"
-TOGGLE_CODE_SEQUENCE = ['*', '2', '1']   # Code sequence to arm/disarm (was '1' before)
-TRIGGER_MARGIN = 3                      # cm beyond baseline that indicates "no paper/door"
-ALARM_DURATION = 10                     # seconds for buzzer to sound
-CHECK_INTERVAL = 2                      # sensor polling interval in seconds
+TRIGGER_MARGIN = 3.0   # cm beyond baseline to consider paper removed
+CHECK_INTERVAL = 2.0   # seconds between ultrasonic sensor checks
+
+# Ensure capture directory exists
 os.makedirs(CAPTURE_DIR, exist_ok=True)
 
+# Limit stored images to last 5 (remove older files if more than 5 exist)
+existing_images = sorted(os.listdir(CAPTURE_DIR))
+if len(existing_images) > 5:
+    for old_file in existing_images[:-5]:
+        try:
+            os.remove(os.path.join(CAPTURE_DIR, old_file))
+            print(f"[Images] Removed old image at startup: {old_file}")
+        except Exception as e:
+            print(f"[Images] Error removing file {old_file}: {e}")
+    existing_images = existing_images[-5:]
+# Initialize global images list (oldest-first order)
+images_list = existing_images.copy()
+
+# Global state variables
+monitoring = True        # True = monitoring active; False = technician mode (paused)
+paper_present = True     # True if paper/door currently detected (baseline state)
+baseline_cm = 0.0        # Baseline distance when paper is attached (to be calibrated)
+
 # ---------- INIT HARDWARE ----------
-kpad.init(lambda key: None)   # Initialize keypad (we'll poll manually for keys)
 servo.init()
 buzzer.init()
 usonic.init()
-
-# Ensure starting states
-servo.set_servo_position(0)   # Lock closed at start
-buzzer.turn_off()             # Buzzer off at start
+servo.set_servo_position(0)    # Start with servo closed (0 degrees)
+buzzer.turn_off()              # Ensure buzzer is off at start
+# (Keypad will be initialized after defining the callback function)
 
 # ---------- FLASK DASHBOARD ----------
 app = Flask(__name__)
-HTML_TEMPLATE = """... (HTML template for image dashboard) ..."""
+HTML_TEMPLATE = """
+<!doctype html>
+<html>
+<head>
+    <title>Intruder Dashboard</title>
+    <meta http-equiv="refresh" content="5">  <!-- Refresh every 5 seconds -->
+</head>
+<body>
+    <h1>Captured Intruder Images (Latest 5)</h1>
+    {% if images %}
+        {% for img in images %}
+            <div>
+                <img src="/images/{{ img }}" width="400" alt="Intruder image"><br>
+                <p>{{ img }}</p>
+            </div>
+        {% endfor %}
+    {% else %}
+        <p><em>No intruder images captured yet.</em></p>
+    {% endif %}
+</body>
+</html>
+"""
 
 @app.route("/")
 def index():
-    images = sorted(os.listdir(CAPTURE_DIR), reverse=True)
-    return render_template_string(HTML_TEMPLATE, images=images)
+    # Display images (newest first) on the dashboard
+    with camera_lock:
+        recent_images = list(images_list)
+    recent_images.reverse()  # show newest first
+    return render_template_string(HTML_TEMPLATE, images=recent_images)
 
 @app.route("/images/<filename>")
 def serve_image(filename):
+    # Serve image files from the capture directory
     return send_from_directory(CAPTURE_DIR, filename)
 
 def run_dashboard():
-    app.run(host="0.0.0.0", port=5000)
-
-# ---------- GLOBAL VARIABLES & SYNCHRONIZATION ----------
-monitoring = False          # Armed state (False = disarmed)
-baseline_cm = 0.0           # Baseline distance when paper is present
-paper_present = True        # Whether paper/door is currently detected
-code_buffer = []            # Stores recent key inputs for code sequence
-
-camera_lock = threading.Lock()    # Lock for camera access
-sensor_lock = threading.Lock()    # Lock for sensor (ultrasonic) access
-armed_event = threading.Event()   # Event to signal sensor thread (acts like interrupt trigger)
+    # Run the Flask app (dashboard) on 0.0.0.0:5000
+    app.run(host="0.0.0.0", port=5000, debug=False, use_reloader=False)
 
 # ---------- FUNCTIONS ----------
+camera_lock = threading.Lock()  # lock for camera access and image list updates
+
 def capture_intruder():
-    """Capture a photo of the intruder."""
-    with camera_lock:
-        try:
+    """Capture a photo of the intruder and manage stored images (keep last 5)."""
+    global images_list
+    filename = f"intruder_{int(time.time())}.jpg"
+    filepath = os.path.join(CAPTURE_DIR, filename)
+    try:
+        # Use PiCamera2 to capture an image (thread-safe access)
+        with camera_lock:
             picam2 = Picamera2()
             picam2.start()
-            time.sleep(1)  # warm up camera
-            filename = f"intruder_{int(time.time())}.jpg"
-            filepath = os.path.join(CAPTURE_DIR, filename)
+            time.sleep(1)  # allow camera to warm up
             picam2.capture_file(filepath)
             picam2.stop()
             picam2.close()
-            print(f"Captured image: {filepath}")
-        except Exception as e:
-            try:
-                picam2.close()
-            except:
-                pass
-            print(f"Camera error: {e}")
+        print(f"[Camera] Intruder image captured: {filename}")
+    except Exception as e:
+        # On error, ensure the camera is closed and log the error
+        try:
+            picam2.close()
+        except:
+            pass
+        print(f"[Camera] Error capturing image: {e}")
+    finally:
+        # If a new image was saved, update the images list and remove the oldest if necessary
+        if os.path.exists(filepath):
+            with camera_lock:
+                if len(images_list) >= 5:
+                    oldest_name = images_list.pop(0)
+                    try:
+                        os.remove(os.path.join(CAPTURE_DIR, oldest_name))
+                        print(f"[Images] Removed oldest image: {oldest_name}")
+                    except Exception as err:
+                        print(f"[Images] Error removing file {oldest_name}: {err}")
+                images_list.append(filename)
 
-def calibrate_baseline(samples=5):
-    """Calibrate baseline distance with paper/door present."""
-    global baseline_cm
+def calibrate_baseline(samples=15):
+    """Calibrate and return baseline distance (cm) with paper present by averaging multiple readings."""
     readings = []
-    # Take several distance readings while paper is present
-    with sensor_lock:  # ensure exclusive use of sensor
-        for _ in range(samples):
+    print("Calibrating baseline distance...")
+    for i in range(samples):
+        try:
             dist = usonic.get_distance()
-            if 0 < dist < 1000:   # consider only valid readings
-                readings.append(dist)
-            time.sleep(0.2)
-    baseline_cm = min(readings) if readings else 10.0  # default 10cm if no valid reading
-    print(f"Calibrated baseline (paper present): {baseline_cm:.2f} cm")
-    return baseline_cm
+        except Exception as e:
+            print(f"Ultrasonic read error during calibration: {e}")
+            continue
+        # Only accept valid distances in a reasonable range
+        if 1 <= dist <= 500:   # filter out zero or extremely large readings
+            readings.append(dist)
+        time.sleep(0.1)  # small delay between readings
+    if len(readings) == 0:
+        baseline = 30.0  # default baseline if no valid reading (use a moderate distance)
+        print("Warning: No valid ultrasonic readings, using default baseline 30.0 cm")
+    else:
+        baseline = min(readings)  # use the minimum valid distance as the baseline
+    baseline = round(baseline, 2)
+    print(f"Baseline distance set to {baseline:.2f} cm (from {len(readings)} readings)")
+    return baseline
 
 def move_servo(position):
-    """Move servo to the given position (repeat to ensure it registers)."""
+    """Move servo to the given angle (0-180 degrees). Repeat command to ensure it reaches the target."""
     for _ in range(3):
         servo.set_servo_position(position)
         time.sleep(0.1)
 
-def handle_key_input(key):
-    """Process a key press for arming/disarming code."""
-    global monitoring, paper_present
-    # Convert key to string and add to buffer
-    code_buffer.append(str(key))
-    if len(code_buffer) > len(TOGGLE_CODE_SEQUENCE):
-        code_buffer.pop(0)  # keep buffer length at most 3
+def on_key_press(key):
+    """
+    Keypad callback for key presses.
+    '*' toggles technician mode (pause/resume monitoring).
+    """
+    global monitoring, paper_present, baseline_cm
+    if key == '*':
+        if monitoring:
+            # Activate Technician Mode: pause monitoring and silence alarm, unlock servo
+            monitoring = False
+            buzzer.turn_off()       # stop alarm if it was sounding
+            move_servo(30)          # open servo (e.g., unlock door for access)
+            print("[Tech Mode] Activated. Monitoring paused, alarm off.")
+        else:
+            # Deactivate Technician Mode: resume monitoring after re-attaching paper
+            move_servo(0)           # close servo (lock door)
+            baseline_cm = calibrate_baseline()  # recalibrate baseline now that paper is attached
+            paper_present = True    # reset state; paper is present again
+            monitoring = True
+            print("[Tech Mode] Deactivated. Monitoring resumed.")
 
-    # Check if the buffer matches the code sequence *21
-    if code_buffer == TOGGLE_CODE_SEQUENCE:
-        code_buffer.clear()  # reset after recognizing code
-        monitoring = not monitoring  # toggle armed state
-
-        if monitoring:  # System is being armed
-            # Check if paper/door is currently in place
-            with sensor_lock:
-                current_dist = usonic.get_distance()
-            if current_dist != 0 and current_dist <= baseline_cm + TRIGGER_MARGIN:
-                calibrate_baseline()  # Paper present, update baseline
-                print("Monitoring ENABLED. Servo closed and baseline recalibrated.")
-            else:
-                print("Monitoring ENABLED, but no paper/door detected on arming! Alarm will trigger if not resolved.")
-                # (Keep old baseline to catch the missing paper condition)
-            paper_present = True            # assume paper should be there upon arming
-            move_servo(0)                   # close/lock the servo
-            armed_event.set()               # signal sensor thread to start monitoring:contentReference[oaicite:7]{index=7}
-        else:  # System is being disarmed
-            print("Monitoring DISABLED (Technician Mode). Servo open and alarm silenced.")
-            buzzer.turn_off()               # stop any ongoing alarm immediately
-            move_servo(30)                  # open/unlock the servo
-            armed_event.clear()             # pause sensor monitoring thread:contentReference[oaicite:8]{index=8}
-
-def sensor_monitor():
-    """Thread function to monitor the ultrasonic sensor and trigger alarms."""
-    global paper_present, baseline_cm
-    while True:
-        # Wait until the system is armed to proceed (blocks when disarmed)
-        armed_event.wait()  # returns when armed_event is set:contentReference[oaicite:9]{index=9}
-        # Continuous monitoring loop (runs only when armed_event is set)
-        while armed_event.is_set():
-            # Measure distance with thread-safe access to sensor
-            with sensor_lock:
-                dist = usonic.get_distance()
-            print(f"Distance: {dist:.2f} cm (Baseline: {baseline_cm:.2f} cm)")
-            # Determine if paper/door is missing beyond the threshold
-            no_paper = (dist == 0) or (dist > baseline_cm + TRIGGER_MARGIN)
-
-            if no_paper and paper_present:
-                # Paper was there and now is removed -> intruder detected
-                print("PAPER/DOOR REMOVED! Triggering alarm and capturing image.")
-                paper_present = False
-                # Start buzzer alarm and camera capture in separate threads
-                threading.Thread(target=buzzer.turn_on_with_timer, args=(ALARM_DURATION,), daemon=True).start()
-                threading.Thread(target=capture_intruder, daemon=True).start()
-
-            elif not no_paper and not paper_present:
-                # Paper has been reinserted after being removed
-                paper_present = True
-                print("Paper/door re-detected. Resetting alarm state and recalibrating baseline.")
-                calibrate_baseline()  # recalibrate baseline now that paper is back
-
-            # Wait for a short interval before next check, but break early if disarmed
-            for _ in range(int(CHECK_INTERVAL * 10)):  # loop in 0.1s increments
-                if not armed_event.is_set():
-                    break  # break out early if system disarmed during wait
-                time.sleep(0.1)
-        # Loop repeats: if disarmed, `armed_event.wait()` will block until armed again
-
-# ---------- STARTUP ----------
+# ---------- MAIN LOOP ----------
 if __name__ == "__main__":
-    # Start the web dashboard in a daemon thread
+    # Start the Flask dashboard in a background thread
     threading.Thread(target=run_dashboard, daemon=True).start()
-
-    # Initial setup: calibrate baseline and arm system by default
-    baseline_cm = calibrate_baseline()  # establish baseline with paper present
-    monitoring = True
-    paper_present = True
-    armed_event.set()  # mark system as armed to start sensor monitoring
     print("System armed. Monitoring started. Dashboard available at http://<Pi-IP>:5000")
-
-    # Start the sensor monitoring thread (daemon)
-    threading.Thread(target=sensor_monitor, daemon=True).start()
-
-    # Main loop: Poll keypad and handle input
+    # Perform initial baseline calibration (paper/door should be intact at start)
+    baseline_cm = calibrate_baseline()
+    paper_present = True
+    monitoring = True
+    # Initialize keypad with the callback and start the keypad listener thread
+    kpad.init(on_key_press)
+    threading.Thread(target=kpad.get_key, daemon=True).start()
     try:
         while True:
-            # Scan keypad matrix for a key press (non-blocking)
-            pressed_key = None
-            for i in range(3):  # for each column
-                kpad.GPIO.output(kpad.COL[i], 0)
-                for j in range(4):  # for each row
-                    if kpad.GPIO.input(kpad.ROW[j]) == 0:  # a key is pressed
-                        pressed_key = kpad.MATRIX[j][i]
-                        # Debounce: wait until key is released
-                        while kpad.GPIO.input(kpad.ROW[j]) == 0:
-                            time.sleep(0.05)
-                        kpad.GPIO.output(kpad.COL[i], 1)
-                        break  # break out of row loop
+            # If monitoring is paused (technician mode), skip sensor checks
+            if not monitoring:
+                time.sleep(0.5)
+                continue
+            # Read current distance from the ultrasonic sensor
+            try:
+                current_distance = usonic.get_distance()
+            except Exception as e:
+                print(f"Ultrasonic read error: {e}")
+                time.sleep(0.1)
+                continue
+            print(f"Distance: {current_distance:.2f} cm (Baseline: {baseline_cm:.2f} cm)")
+            # Determine if paper/door has been removed (distance beyond threshold or no reading)
+            no_paper = (current_distance == 0) or (current_distance > baseline_cm + TRIGGER_MARGIN)
+            if no_paper and paper_present:
+                # **Double-check the reading to avoid false alarm**
+                time.sleep(0.2)  # short delay before confirmation
+                try:
+                    confirm_distance = usonic.get_distance()
+                except Exception as e:
+                    confirm_distance = current_distance  # use initial reading if confirm fails
+                    print(f"Ultrasonic read error during confirmation: {e}")
+                confirm_no_paper = (confirm_distance == 0) or (confirm_distance > baseline_cm + TRIGGER_MARGIN)
+                if confirm_no_paper:
+                    # Confirmed paper removal – trigger alarm and capture image
+                    paper_present = False
+                    print(f"[ALERT] Paper removal detected! Distance={current_distance:.2f} cm (Threshold={baseline_cm + TRIGGER_MARGIN:.2f} cm)")
+                    buzzer.turn_on()  # sound the buzzer continuously until paper returns or system paused
+                    threading.Thread(target=capture_intruder, daemon=True).start()  # capture intruder image in background
                 else:
-                    kpad.GPIO.output(kpad.COL[i], 1)
-                    continue
-                break  # break out of column loop if key found
-
-            # If a key was pressed, process it
-            if pressed_key is not None:
-                handle_key_input(pressed_key)
-
-            time.sleep(0.1)  # small delay to prevent high CPU usage
+                    # False alarm – second reading indicates paper is still present
+                    print(f"[DEBUG] False alarm: paper still detected on double-check (Distance2={confirm_distance:.2f} cm). No alert.")
+                    # Adjust baseline if the baseline was off, using the confirmed distance
+                    if 1 <= confirm_distance <= 500:
+                        baseline_cm = round(confirm_distance, 2)
+                        print(f"[DEBUG] Baseline adjusted to {baseline_cm:.2f} cm after false alarm.")
+            elif not no_paper and not paper_present:
+                # Paper reattached – stop alarm and recalibrate baseline
+                paper_present = True
+                print(f"[INFO] Paper re-detected at {current_distance:.2f} cm. Alarm off and recalibrating baseline.")
+                buzzer.turn_off()  # stop the buzzer alarm
+                baseline_cm = calibrate_baseline()  # update baseline now that paper is back
+            # Wait before the next sensor check
+            time.sleep(CHECK_INTERVAL)
     except KeyboardInterrupt:
-        print("System stopped.")
+        # Graceful exit on Ctrl+C
+        print("\nShutting down security system...")
+    finally:
+        # Ensure the buzzer is off and GPIO is cleaned up on exit
+        buzzer.turn_off()
+        try:
+            import RPi.GPIO as GPIO
+            GPIO.cleanup()
+        except Exception:
+            pass
+        print("System exited. GPIO cleanup done.")
