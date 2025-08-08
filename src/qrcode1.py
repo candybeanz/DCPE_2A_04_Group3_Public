@@ -12,51 +12,67 @@ picam2.start()
 lcd = LCD.lcd()
 hal_dc_motor.init()
 
-lcd.lcd_clear()
-lcd.lcd_display_string("Waiting for", 1)  
-lcd.lcd_display_string("QR Code...", 2)  
+def show_waiting_message():
+    lcd.lcd_clear()
+    lcd.lcd_display_string("Waiting for", 1)  
+    lcd.lcd_display_string("QR Code...", 2)
 
+show_waiting_message()
 last_code = None  
 
 try:
     while True:
-        frame = picam2.capture_array()
-        codes = decode(frame)  
-        
-        if codes:
-            qr = codes[0]
+        timeout_duration = 60  
+        start_time = time.time()
 
-            if qr.type != "QRCODE":
+        while time.time() - start_time < timeout_duration:
+            frame = picam2.capture_array()
+            codes = decode(frame)  
+
+            if codes:
+                qr = next((c for c in codes if c.type == "QRCODE"), None)
+
+                if qr is None:
+                    lcd.lcd_clear()
+                    lcd.lcd_display_string("Not a QR Code", 1)
+                    lcd.lcd_display_string("Try Again", 2)
+                    time.sleep(2.0)
+                    show_waiting_message()
+                    continue
+
+                code_data = qr.data.decode('utf-8')  
+
+                if code_data == last_code:
+                    continue  
+
                 lcd.lcd_clear()
-                lcd.lcd_display_string("Not a QR Code", 1)
-                lcd.lcd_display_string("Try Again", 2)
+                lcd.lcd_display_string("Payment Done!", 1)
+                lcd.lcd_display_string("Dispensing Drink...", 2)
+
+                hal_dc_motor.set_motor_speed(100)
+                time.sleep(5.0)
+                hal_dc_motor.set_motor_speed(0)
+
+                lcd.lcd_clear()
+                lcd.lcd_display_string("Drink Ready!", 1)
+                lcd.lcd_display_string("Thank You!", 2)
+
+                last_code = code_data 
                 time.sleep(2.0)
-                continue
 
-            code_data = qr.data.decode('utf-8')  
+                show_waiting_message()
+                break 
 
-            if code_data == last_code:
-                continue  
-
-            lcd.lcd_clear()
-            lcd.lcd_display_string("Payment Done", 1)
-            lcd.lcd_display_string("Dispensing Drink...", 2)
-
-            hal_dc_motor.set_motor_speed(100)
-            time.sleep(2.0)
-
-            lcd.lcd_clear()
-            lcd.lcd_display_string("Drink Ready", 1)
-            lcd.lcd_display_string("Thank You!", 2)
-
-            last_code = code_data 
-            time.sleep(2.0)
+            time.sleep(0.1)  
 
         else:
-            last_code = None  
-
-        time.sleep(0.1)  
+            lcd.lcd_clear()
+            lcd.lcd_display_string("Payment Timeout.", 1)
+            lcd.lcd_display_string("Please Try Again.", 2)
+            time.sleep(3.0)
+            show_waiting_message()
 
 except KeyboardInterrupt:
+    hal_dc_motor.set_motor_speed(0)
     picam2.close()
     print("QR scanner stopped.")
