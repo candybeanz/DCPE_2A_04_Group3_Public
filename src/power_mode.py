@@ -19,13 +19,18 @@ def detect_person_with_ldr():
     return count
 
 def low_power_mode():
-    print("→ Entering Low Power Mode")
-    LCD.LCD_BACKLIGHT(0)
+    global current_mode
+    if current_mode != "low":
+        print("→ Entering Low Power Mode")
+        LCD.LCD_BACKLIGHT(0)
+        current_mode = "low"
 
 def high_power_mode():
-    if low_power_mode() == True:
+    global current_mode
+    if current_mode != "high":
         print("→ Entering High Power Mode")
         LCD.LCD_BACKLIGHT(1)
+        current_mode = "high"
 
 last_activity_time = time.time()
 
