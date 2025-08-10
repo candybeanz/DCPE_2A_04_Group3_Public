@@ -5,7 +5,11 @@ from hal import hal_dc_motor as dc_motor
 from hal import hal_keypad as keypad
 from threading import Thread
 import queue
-from picamera2 import Picamera2, Preview
+import RPi.GPIO as GPIO
+import qrscan
+import main_menu
+
+from get_keypad_value import shared_keypad_queue
 
 shared_keypad_queue = queue.Queue()
 
@@ -23,6 +27,7 @@ def handle_payment_success(lcd):
     lcd.lcd_clear()
     lcd.lcd_display_string("Payment Done.", 1)
     lcd.lcd_display_string("Dispensing Drink...", 2)
+    
     time.sleep(2)
 
     # REQ-10: Activate DC motor
@@ -43,60 +48,32 @@ def handle_payment_failure(lcd, message="Payment Failed."):
     lcd.lcd_display_string("Please Try Again.", 2)
     time.sleep(3)
 
-# REQ-07, REQ-14: QR code capture function
-def capture_qr_code(lcd):
-    lcd.lcd_clear()
-    lcd.lcd_display_string("Preparing Camera", 1)
-    lcd.lcd_display_string("Please Wait...", 2)
-    
-    try:
-        picam2 = Picamera2()
-        camera_config = picam2.create_still_configuration(
-            main={"size": (1920, 1080)},
-            lores={"size": (640, 480)},
-            display="lores"
-        )
-        picam2.configure(camera_config)
-        
-        picam2.start_preview(Preview.QTGL)
-        picam2.start()
-        time.sleep(2)  
-
-        picam2.capture_file("test.jpg")
-        
-        picam2.stop_preview()
-        picam2.stop()
-        
-        lcd.lcd_clear()
-        lcd.lcd_display_string("QR Code Captured", 1)
-        time.sleep(1)
-        
-        return "test.jpg"
-        
-    except Exception as e:
-        handle_payment_failure(lcd, "Camera Error")
-        print(f"Camera error: {str(e)}")
-        return None
-
 # REQ-06: RFID payment handler
-def handle_rfid_payment(lcd, reader):
+def handle_rfid_payment(lcd):
     lcd.lcd_clear()
     lcd.lcd_display_string("Scan RFID Card", 1)
-
-    rfid_id = reader.read_id_no_block()
+    reader= rfid_reader.init()
     time.sleep(1)
 
-    if rfid_id != "None":
-        handle_payment_success(lcd)
-    else:
-        handle_payment_failure(lcd)
+    id = reader.read_id_no_block()
+    print("RFID ID read:", id)
+    id = str(id)
 
-# REQ-07, REQ-12, REQ-13, REQ-14: QR payment handler
-def handle_qr_payment(lcd):
-    qr_image = capture_qr_code(lcd)
-    if qr_image:
-        # TBD
+    time.sleep(2)
+
+    if id == "None" :
+        lcd.lcd_clear()
+        time.sleep(2)
         handle_payment_success(lcd)
+        return id
+
+    time.sleep(2)
+
+
+def handle_qr_payment(lcd):
+    qrscan.capture_qr_code()
+    handle_payment_success(lcd)
+    
 
 def main():
     lcd = LCD.lcd()
@@ -104,8 +81,8 @@ def main():
 
     reader = rfid_reader.init()
     dc_motor.init()
-    keypad.init(key_pressed)
 
+    keypad.init(key_pressed)
     keypad_thread = Thread(target=keypad.get_key)
     keypad_thread.start()
 
@@ -114,17 +91,36 @@ def main():
         show_main_menu(lcd)
 
         key = shared_keypad_queue.get()
+        main_menu.clear_keypad_queue()
 
         if key == 1:
             # REQ-06: RFID payment
-            handle_rfid_payment(lcd, reader)
+            handle_rfid_payment(lcd)
+            time.sleep(2)
+            lcd.lcd_clear()
+            GPIO.cleanup(23)
+
+            return
+        
         elif key == 2:
-            # REQ-07: QR payment
+            
             handle_qr_payment(lcd)
+            time.sleep(2)
+            lcd.lcd_clear()
+            GPIO.cleanup(23)
+
+
+            return
+
+
+
+        
         else:
             lcd.lcd_clear()
             lcd.lcd_display_string("Invalid Option", 1)
             time.sleep(2)
+
+        
 
 if __name__ == '__main__':
     main()
