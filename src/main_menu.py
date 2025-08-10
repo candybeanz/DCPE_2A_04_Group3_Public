@@ -14,44 +14,53 @@ from intrusion_alarm import alarm
 
 from hal import hal_servo as servo
 
-servo.init()
-servo.set_servo_position(0) 
+from hal import hal_usonic as usonic
+
+import rfid_qr 
+
+import requests
+
+SERVER_URL = "http://0.0.0.0:5000"  # Change to your web server IP
+
+
+
+usonic.init()
+
 
 
 disable_capture_flag = False
 
-def monitor_intrusion():
-    while True:
-        alarm()
 
-intrusion_thread = threading.Thread(target=monitor_intrusion)
-intrusion_thread.daemon = True  
-intrusion_thread.start()
+
+def clear_keypad_queue():
+    try:
+        while True:
+            shared_keypad_queue.get_nowait()
+    except queue.Empty:
+        pass
+
 
 def key_pressed(key):
-    global disable_capture_flag
-
-   
-    if key == "*":
-        key_sequence = "*"  
-    elif key == "9":
-        key_sequence += "9"  
-    elif key == "8":
-        key_sequence += "8"  
-
-    
-    if key_sequence == "*98":
-        disable_capture_flag = not disable_capture_flag
-        print(f"Capture disabled: {disable_capture_flag}")
-        key_sequence = ""
+    shared_keypad_queue.put(key)
 
 
+def try_purchase(drink_id):
+    try:
+        r = requests.post(
+            f"{SERVER_URL}/api/purchase",
+            json={"drink_id": drink_id},
+            timeout=5
+        )
+        if r.status_code == 200:
+            return True, r.json()
+        return False, r.json()
+    except Exception as e:
+        return False, {"error": str(e)}
 
-def move_servo(position):
-    """Move servo to the given position (repeat to ensure it registers)."""
-    for _ in range(3):
-        servo.set_servo_position(position)
-        time.sleep(0.1)
+
+
+
+
 
 
 def main():
@@ -70,9 +79,18 @@ def main():
     time.sleep(2)
     lcd.lcd_clear()
 
+
     
 
     while True:
+        lcd.lcd_clear()
+        keypad.init(key_pressed)
+        keypad_thread = Thread(target=keypad.get_key)
+        keypad_thread.daemon = True
+        keypad_thread.start()
+
+        sensor_val = usonic.get_distance()
+        print(f"Distance: {sensor_val:.1f} cm")
         lcd.lcd_display_string("Please select", 1)
         time.sleep(3)
         lcd.lcd_clear()
@@ -84,27 +102,51 @@ def main():
         print("wait for key")
         keyvalue= shared_keypad_queue.get()
         print("key value ", keyvalue)
-            
+        if sensor_val > 20:
+            alarm()
+        else:
 
-        if keyvalue == 1:
-            lcd.lcd_clear()
-            lcd.lcd_display_string("1. QR", 1)
-            lcd.lcd_display_string("2. Barcode", 2)
-            time.sleep(2)
+            if keyvalue == 1:
+                lcd.lcd_clear()
+                rfid_qr.handle_qr_payment(lcd)
+                time.sleep(2)
+                clear_keypad_queue()
 
-        elif keyvalue == 2:
-            lcd.lcd_clear()
-            lcd.lcd_display_string("Press 2 to cycle", 1)
-            lcd.lcd_display_string("Press # to select", 2)
-            time.sleep(3)
-            lcd.lcd_clear()   
-            selected_drink, selected_price = drinks.drink_menu() 
-            if selected_drink is None:
-                continue
-            lcd.lcd_clear()
-            lcd.lcd_display_string(f"Drink: {selected_drink}", 1) # Display selected drink and price
-            lcd.lcd_display_string(f"Price: ${selected_price:.2f}", 2)
-            time.sleep(3)
+            elif keyvalue == 2:
+                lcd.lcd_clear()
+                lcd.lcd_display_string("Press 3 to cycle", 1)
+                lcd.lcd_display_string("Press # to select", 2)
+                time.sleep(3)
+                lcd.lcd_clear()   
+                selected_drink, selected_price, drink_id = drinks.drink_menu()
+                if selected_drink is None:
+                    continue
+
+                ok, payload = try_purchase(drink_id)
+
+                if not ok:
+                    lcd.lcd_clear()
+                    if payload.get("error") == "out_of_stock":
+                        lcd.lcd_display_string("Out of stock!", 1)
+                        lcd.lcd_display_string(f"Rem: {payload.get('remaining', 0)}", 2)
+                    else:
+                        lcd.lcd_display_string("Error:", 1)
+                        lcd.lcd_display_string(str(payload.get("error")), 2)
+                    time.sleep(3)
+
+                    continue
+
+                # Success — website DB already decremented
+                lcd.lcd_clear()
+                lcd.lcd_display_string(f"Drink: {selected_drink}", 1)
+                lcd.lcd_display_string(f"Price: ${selected_price:.2f}", 2)
+                rfid_qr.main()
+
+                # After successful payment & vend
+                time.sleep(3)
+                clear_keypad_queue()
+
+
 
     
 
