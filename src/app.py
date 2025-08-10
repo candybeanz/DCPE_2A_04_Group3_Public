@@ -1,8 +1,11 @@
 import mysql.connector
-from flask import Flask, render_template, request, redirect, url_for
+from flask import Flask, render_template, request, redirect, url_for, jsonify   
 from flask_login import LoginManager, login_user, login_required, logout_user, current_user, UserMixin
 import bcrypt
 import os
+
+
+
 
 # Flask app setup
 app = Flask(__name__, static_folder='static')
@@ -134,6 +137,47 @@ def purchase_drink(drink_id):
     
     # Proceed to the payment page
     return render_template('pay.html', drink=drink)
+
+
+
+@app.route('/api/purchase', methods=['POST'])
+def api_purchase():
+    data = request.get_json(silent=True) or {}
+    drink_id = data.get('drink_id')
+
+    if not drink_id:
+        return jsonify(ok=False, error="missing_drink_id"), 400
+
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+   
+    cursor.execute("""
+        UPDATE Drinks
+        SET quantity = quantity - 1
+        WHERE drink_id = %s AND quantity > 0
+    """, (drink_id,))
+    conn.commit()
+
+    if cursor.rowcount == 0:
+
+        cursor.execute("SELECT quantity FROM Drinks WHERE drink_id = %s", (drink_id,))
+        row = cursor.fetchone()
+        remaining = row['quantity'] if row else 0
+        conn.close()
+        return jsonify(ok=False, error="out_of_stock", remaining=remaining), 409
+
+    
+    cursor.execute("""
+        SELECT Drinks.*, DrinkImages.qrcode_url
+        FROM Drinks
+        LEFT JOIN DrinkImages ON Drinks.drink_id = DrinkImages.drink_id
+        WHERE Drinks.drink_id = %s
+    """, (drink_id,))
+    drink = cursor.fetchone()
+    conn.close()
+    return jsonify(ok=True, drink=drink)
+
 
 
 
